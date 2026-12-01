@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rede Social & Conexões - Front-end Integrado à API</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonte Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Babel Standalone para compilar TypeScript no navegador -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Bloqueio de execução nativa: A tag <script id="ts-source" type="text/typescript"> 
+    usa um type desconhecido pelo navegador, fazendo com que ele ignore o código em vez de dar erro de sintaxe. 
+
+    Transpilação no navegador: O Babel Standalone (carregado no <head>) lê o texto dessa tag, remove as 
+      tipagens (interface, private, : string, etc.) e converte tudo para JavaScript puro usando Babel.transform
+      (..., { presets: ['typescript'] }).
+
+    Execução: O resultado em JavaScript é injetado em uma nova tag <script> padrão e executado.
+
+    Nota de estudo: Esse método é ótimo para protótipos e aprendizado em arquivo único, mas em 
+    projetos profissionais de front-end (como Vite, React ou Angular), usa-se um bundler para compilar 
+    o TypeScript antes de enviar ao navegador.
+    
+  -->
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    svg {
+      user-select: none;
+      touch-action: none;
+    }
+    .node-group {
+      cursor: grab;
+      transition: transform 0.05s linear;
+    }
+    .node-group:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-[#0A2540] min-h-screen flex flex-col">
+
+  <!-- Cabeçalho -->
+  <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3 shadow-sm">
+    <div>
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-xl font-bold text-[#0A2540] tracking-tight">Rede Social & Conexões (Cliente API)</h1>
+        <span id="api-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          Conectando...
+        </span>
+      </div>
+      <p class="text-xs text-slate-500 mt-0.5">Interface visual conectada aos endpoints REST <code class="bg-slate-100 px-1 rounded text-[#0A2540]">/api/graph</code></p>
+    </div>
+
+    <!-- Barra de URL da API e Ações -->
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center bg-slate-100 rounded-lg px-2.5 py-1 border border-slate-200">
+        <span class="text-xs font-semibold text-slate-500 mr-1.5">API:</span>
+        <input 
+          type="text" 
+          id="input-api-url" 
+          value="http://localhost:3000/api/graph" 
+          class="bg-transparent text-xs font-mono text-[#0A2540] w-48 focus:outline-none"
+        />
+      </div>
+      <button id="btn-sync" class="text-xs font-semibold px-3 py-2 rounded-lg bg-[#0A2540] text-white hover:bg-[#133b63] transition cursor-pointer">
+        Sincronizar (GET)
+      </button>
+      <button id="btn-clear-path" class="text-xs font-medium px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        Limpar BFS
+      </button>
+    </div>
+  </header>
+
+  <!-- Container Principal -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- Painel Lateral de Controles (Substitui cURL / Postman) -->
+    <aside class="w-full lg:w-80 xl:w-96 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-5 flex flex-col gap-4 overflow-y-auto">
+      
+      <!-- Caixa de Feedback / Resposta da API -->
+      <div id="status-box" class="hidden p-3 rounded-lg text-xs font-medium border transition-all"></div>
+
+      <!-- 1. Adicionar Pessoa / Vértice (POST /vertices) -->
+      <section class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-[#0A2540]">1. Novo Usuário (Vértice)</h2>
+          <span class="text-[10px] font-mono bg-slate-200 text-[#0A2540] px-1.5 py-0.5 rounded">POST /vertices</span>
+        </div>
+        <form id="form-add-vertex" class="flex gap-2">
+          <input 
+            type="text" 
+            id="input-add-vertex" 
+            placeholder="Ex: Fernanda, Lucas..." 
+            maxlength="12"
+            class="flex-1 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0A2540]"
+            required
+          />
+          <button 
+            type="submit" 
+            class="px-4 py-2 text-sm font-semibold bg-[#0A2540] text-white rounded-lg hover:bg-[#133b63] transition cursor-pointer">
+            Criar
+          </button>
+        </form>
+      </section>
+
+      <!-- 2. Conectar Usuários / Aresta (POST /edges) -->
+      <section class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-[#0A2540]">2. Criar Conexão (Aresta)</h2>
+          <span class="text-[10px] font-mono bg-slate-200 text-[#0A2540] px-1.5 py-0.5 rounded">POST /edges</span>
+        </div>
+        <form id="form-add-edge" class="flex flex-col gap-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="select-edge-from" class="block text-xs font-medium text-slate-600 mb-1">Usuário A</label>
+              <select id="select-edge-from" class="w-full px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0A2540]"></select>
+            </div>
+            <div>
+              <label for="select-edge-to" class="block text-xs font-medium text-slate-600 mb-1">Usuário B</label>
+              <select id="select-edge-to" class="w-full px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0A2540]"></select>
+            </div>
+          </div>
+          <button 
+            type="submit" 
+            class="w-full py-2 text-sm font-semibold bg-[#0A2540] text-white rounded-lg hover:bg-[#133b63] transition cursor-pointer">
+            Conectar Usuários
+          </button>
+        </form>
+      </section>
+
+      <!-- 3. Graus de Separação / Shortest Path (GET /shortest-path) -->
+      <section class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-[#0A2540]">3. Menor Caminho (BFS)</h2>
+          <span class="text-[10px] font-mono bg-slate-200 text-[#0A2540] px-1.5 py-0.5 rounded">GET /shortest-path</span>
+        </div>
+        <form id="form-shortest-path" class="flex flex-col gap-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="select-bfs-from" class="block text-xs font-medium text-slate-600 mb-1">De</label>
+              <select id="select-bfs-from" class="w-full px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0A2540]"></select>
+            </div>
+            <div>
+              <label for="select-bfs-to" class="block text-xs font-medium text-slate-600 mb-1">Para</label>
+              <select id="select-bfs-to" class="w-full px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0A2540]"></select>
+            </div>
+          </div>
+          <button 
+            type="submit" 
+            class="w-full py-2 text-sm font-semibold bg-[#0A2540] text-white rounded-lg hover:bg-[#133b63] transition cursor-pointer">
+            Buscar Conexão
+          </button>
+        </form>
+
+        <!-- Resultado do BFS retornado pela API -->
+        <div id="bfs-result" class="mt-3 hidden p-3 bg-white border border-[#0A2540]/30 rounded-lg text-xs">
+          <p class="font-semibold text-[#0A2540] mb-1">Trajeto na Rede:</p>
+          <p id="bfs-path-text" class="font-mono text-sm font-bold text-[#0A2540]"></p>
+          <p id="bfs-steps-text" class="text-slate-500 mt-1"></p>
+        </div>
+      </section>
+
+      <!-- 4. Remover Usuário / Vértice (DELETE /vertices/:vertex) -->
+      <section class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-[#0A2540]">4. Remover Usuário</h2>
+          <span class="text-[10px] font-mono bg-slate-200 text-[#0A2540] px-1.5 py-0.5 rounded">DELETE /vertices</span>
+        </div>
+        <form id="form-remove-vertex" class="flex gap-2">
+          <select id="select-remove-vertex" class="flex-1 px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0A2540]"></select>
+          <button 
+            type="submit" 
+            class="px-4 py-2 text-sm font-semibold border border-[#0A2540] text-[#0A2540] bg-white rounded-lg hover:bg-red-50 hover:border-red-700 hover:text-red-700 transition cursor-pointer">
+            Remover
+          </button>
+        </form>
+      </section>
+
+      <!-- Log da última requisição HTTP (Didático) -->
+      <section class="p-3 rounded-xl border border-slate-200 bg-[#0A2540] text-white text-xs">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-semibold text-slate-300">Última Requisição HTTP:</span>
+          <span id="http-status-code" class="font-mono px-1.5 py-0.2 rounded bg-white/10 text-emerald-300">200 OK</span>
+        </div>
+        <p id="http-log-line" class="font-mono text-[11px] text-slate-200 break-all">GET http://localhost:3000/api/graph</p>
+      </section>
+
+    </aside>
+
+    <!-- Área Principal: Visualização do Grafo em Fundo Branco -->
+    <section class="flex-1 bg-[#FFFFFF] relative flex flex-col min-h-[480px]">
+      <!-- Aviso de CORS / Modo Offline caso o servidor Express não esteja rodando -->
+      <div id="offline-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-2">
+        <span>
+          <strong>Servidor Express não detectado em localhost:3000:</strong> Rodando em <em>Modo Simulação Local</em> com os mesmos dados iniciais da API (Alice, Bob, Carlos, Diana, Eduardo). Para conectar ao seu Node.js, habilite <code class="bg-amber-100 px-1 rounded">cors()</code> no <code class="bg-amber-100 px-1 rounded">server.ts</code> e clique em <strong>Sincronizar</strong>.
+        </span>
+      </div>
+
+      <!-- Legenda discreta -->
+      <div class="absolute top-14 left-4 z-10 bg-white/90 backdrop-blur-sm border border-slate-200 rounded-lg px-3 py-2 text-xs text-[#0A2540] shadow-sm pointer-events-none">
+        <p class="font-semibold">Visualização da Lista de Adjacência</p>
+        <p class="text-slate-600">Arraste os círculos para organizar os usuários na rede.</p>
+      </div>
+
+      <!-- Contador -->
+      <div class="absolute bottom-4 right-4 z-10 bg-white/90 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-[#0A2540] shadow-sm pointer-events-none">
+        <span id="graph-stats">Vértices: 0 | Arestas: 0</span>
+      </div>
+
+      <!-- SVG Branco -->
+      <svg id="graph-svg" class="w-full h-full flex-1 bg-[#FFFFFF]">
+        <g id="edges-layer"></g>
+        <g id="nodes-layer"></g>
+      </svg>
+    </section>
+
+  </main>
+
+  <!-- Código TypeScript do Cliente Web -->
+  <script id="ts-source" type="text/typescript">
+    /**
+     * ============================================================================
+     * 1. INTERFACES DE TIPAGEM (CONTRATO COM A API EXPRESS)
+     * ============================================================================
+     */
+
+    // Formato da Lista de Adjacência retornada pelo método graph.toJSON() do backend
+    type AdjacencyListDTO = Record<string, string[]>;
+
+    // Resposta padrão da rota GET /api/graph
+    interface GetGraphResponse {
+      message: string;
+      data: AdjacencyListDTO;
+    }
+
+    // Resposta das rotas POST/DELETE que retornam o grafo atualizado
+    interface MutateGraphResponse {
+      message?: string;
+      error?: string;
+      graph?: AdjacencyListDTO;
+    }
+
+    // Resposta da rota GET /api/graph/shortest-path
+    interface ShortestPathResponse {
+      from: string;
+      to: string;
+      degreesOfSeparation: number;
+      path: string[];
+      message?: string;
+      error?: string;
+    }
+
+    interface Point {
+      x: number;
+      y: number;
+    }
+
+    interface Edge {
+      from: string;
+      to: string;
+    }
+
+    /**
+     * ============================================================================
+     * 2. SERVIÇO DE COMUNICAÇÃO HTTP COM A API NODE.JS / EXPRESS
+     * ============================================================================
+     */
+    class GraphApiService {
+      private onLogCallback: (method: string, url: string, status: number | string) => void;
+      // Fallback local caso o usuário abra o HTML sem subir o servidor Node.js ainda
+      private isOfflineFallback = false;
+      private mockData: AdjacencyListDTO = {
+        Alice: ['Bob', 'Diana'],
+        Bob: ['Alice', 'Carlos'],
+        Carlos: ['Bob', 'Eduardo'],
+        Diana: ['Alice', 'Eduardo'],
+        Eduardo: ['Diana', 'Carlos'],
+      };
+
+      constructor(onLog: (method: string, url: string, status: number | string) => void) {
+        this.onLogCallback = onLog;
+      }
+
+      private getBaseUrl(): string {
+        const input = document.getElementById('input-api-url') as HTMLInputElement;
+        return input.value.trim().replace(/\/$/, '');
+      }
+
+      public isUsingFallback(): boolean {
+        return this.isOfflineFallback;
+      }
+
+      /**
+       * GET /api/graph -> Busca a lista de adjacência completa do servidor
+       */
+      public async fetchGraph(): Promise<AdjacencyListDTO> {
+        const url = this.getBaseUrl();
+        try {
+          const response = await fetch(url);
+          this.onLogCallback('GET', url, response.status);
+          if (!response.ok) throw new Error('Erro ao buscar grafo');
+
+          const json: GetGraphResponse = await response.json();
+          this.isOfflineFallback = false;
+          return json.data;
+        } catch (err) {
+          // Ativa o modo de simulação espelhando exatamente os dados iniciais do seu GraphController.ts
+          this.isOfflineFallback = true;
+          this.onLogCallback('GET', url, 'OFFLINE (Simulado)');
+          return JSON.parse(JSON.stringify(this.mockData));
+        }
+      }
+
+      /**
+       * POST /api/graph/vertices -> Envia novo vértice para o servidor
+       */
+      public async createVertex(vertex: string): Promise<AdjacencyListDTO> {
+        const url = `${this.getBaseUrl()}/vertices`;
+
+        if (this.isOfflineFallback) {
+          this.onLogCallback('POST', url, '201 (Simulado)');
+          if (this.mockData[vertex]) throw new Error(`O vértice "${vertex}" já existe.`);
+          this.mockData[vertex] = [];
+          return JSON.parse(JSON.stringify(this.mockData));
+        }
+
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ vertex }),
+        });
+        this.onLogCallback('POST', url, response.status);
+
+        const json: MutateGraphResponse = await response.json();
+        if (!response.ok) {
+          throw new Error(json.error || 'Erro ao adicionar vértice.');
+        }
+        return json.graph!;
+      }
+
+      /**
+       * POST /api/graph/edges -> Cria conexão entre dois vértices no servidor
+       */
+      public async createEdge(from: string, to: string): Promise<AdjacencyListDTO> {
+        const url = `${this.getBaseUrl()}/edges`;
+
+        if (this.isOfflineFallback) {
+          this.onLogCallback('POST', url, '201 (Simulado)');
+          if (from === to) throw new Error('Não é permitido conectar um vértice a ele mesmo.');
+          if (!this.mockData[from].includes(to)) this.mockData[from].push(to);
+          if (!this.mockData[to].includes(from)) this.mockData[to].push(from);
+          return JSON.parse(JSON.stringify(this.mockData));
+        }
+
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from, to }),
+        });
+        this.onLogCallback('POST', url, response.status);
+
+        const json: MutateGraphResponse = await response.json();
+        if (!response.ok) {
+          throw new Error(json.error || 'Erro ao criar conexão.');
+        }
+        return json.graph!;
+      }
+
+      /**
+       * DELETE /api/graph/vertices/:vertex -> Remove vértice e suas conexões
+       */
+      public async deleteVertex(vertex: string): Promise<AdjacencyListDTO> {
+        const url = `${this.getBaseUrl()}/vertices/${encodeURIComponent(vertex)}`;
+
+        if (this.isOfflineFallback) {
+          this.onLogCallback('DELETE', url, '200 (Simulado)');
+          delete this.mockData[vertex];
+          Object.keys(this.mockData).forEach((key) => {
+            this.mockData[key] = this.mockData[key].filter((n) => n !== vertex);
+          });
+          return JSON.parse(JSON.stringify(this.mockData));
+        }
+
+        const response = await fetch(url, { method: 'DELETE' });
+        this.onLogCallback('DELETE', url, response.status);
+
+        const json: MutateGraphResponse = await response.json();
+        if (!response.ok) {
+          throw new Error(json.error || 'Erro ao remover vértice.');
+        }
+        return json.graph!;
+      }
+
+      /**
+       * GET /api/graph/shortest-path?from=X&to=Y -> Consulta menor caminho (BFS)
+       */
+      public async getShortestPath(from: string, to: string): Promise<ShortestPathResponse> {
+        const url = `${this.getBaseUrl()}/shortest-path?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+
+        if (this.isOfflineFallback) {
+          this.onLogCallback('GET', url, '200 (Simulado)');
+          const path = this.localBfsFallback(from, to);
+          if (!path) throw new Error(`Não existe caminho conectado entre "${from}" e "${to}".`);
+          return { from, to, degreesOfSeparation: path.length - 1, path };
+        }
+
+        const response = await fetch(url);
+        this.onLogCallback('GET', url, response.status);
+
+        const json: ShortestPathResponse = await response.json();
+        if (!response.ok) {
+          throw new Error(json.message || json.error || 'Caminho não encontrado.');
+        }
+        return json;
+      }
+
+      // BFS local usado apenas se o servidor Node.js ainda não estiver rodando
+      private localBfsFallback(start: string, target: string): string[] | null {
+        if (!this.mockData[start] || !this.mockData[target]) return null;
+        const queue: string[] = [start];
+        const visited = new Set<string>([start]);
+        const predecessors = new Map<string, string | null>([[start, null]]);
+
+        while (queue.length > 0) {
+          const current = queue.shift()!;
+          if (current === target) {
+            const path: string[] = [];
+            let step: string | null = target;
+            while (step !== null) {
+              path.unshift(step);
+              step = predecessors.get(step) ?? null;
+            }
+            return path;
+          }
+          for (const neighbor of this.mockData[current] || []) {
+            if (!visited.has(neighbor)) {
+              visited.add(neighbor);
+              predecessors.set(neighbor, current);
+              queue.push(neighbor);
+            }
+          }
+        }
+        return null;
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 3. CONTROLADOR DA INTERFACE VISUAL (SVG + EVENTOS)
+     * ============================================================================
+     */
+    class GraphFrontendApp {
+      private api: GraphApiService;
+      private adjacencyList: AdjacencyListDTO = {};
+      private positions: Map<string, Point> = new Map();
+      private highlightedPath: string[] = [];
+
+      // Paleta solicitada: fundo branco, círculos/texto/arestas em azul escuro
+      private readonly DARK_BLUE = '#0A2540';
+      private readonly HIGHLIGHT_BLUE = '#0284C7';
+      private readonly NODE_RADIUS = 28;
+
+      private svgElement: SVGSVGElement;
+      private edgesLayer: SVGGElement;
+      private nodesLayer: SVGGElement;
+      private statusBox: HTMLDivElement;
+      private draggedNode: string | null = null;
+
+      constructor() {
+        this.svgElement = document.getElementById('graph-svg') as unknown as SVGSVGElement;
+        this.edgesLayer = document.getElementById('edges-layer') as unknown as SVGGElement;
+        this.nodesLayer = document.getElementById('nodes-layer') as unknown as SVGGElement;
+        this.statusBox = document.getElementById('status-box') as HTMLDivElement;
+
+        this.api = new GraphApiService((method, url, status) => {
+          this.updateHttpLog(method, url, status);
+        });
+
+        this.bindEvents();
+        this.syncWithBackend();
+      }
+
+      /**
+       * Busca o estado mais recente do grafo na API Express e renderiza na tela.
+       */
+      private async syncWithBackend(): Promise<void> {
+        const data = await this.api.fetchGraph();
+        this.updateConnectionBadge();
+        this.applyGraphData(data);
+      }
+
+      /**
+       * Atualiza os dados locais do grafo preservando posições dos nós já existentes
+       * e distribuindo novos nós automaticamente em círculo.
+       */
+      private applyGraphData(data: AdjacencyListDTO): void {
+        this.adjacencyList = data;
+        const vertices = Object.keys(data);
+
+        // Remove posições de vértices que foram deletados no backend
+        for (const existingKey of Array.from(this.positions.keys())) {
+          if (!vertices.includes(existingKey)) {
+            this.positions.delete(existingKey);
+          }
+        }
+
+        // Calcula coordenadas iniciais em layout circular para vértices novos
+        const rect = this.svgElement.getBoundingClientRect();
+        const cx = (rect.width || 650) / 2;
+        const cy = (rect.height || 500) / 2;
+        const radius = Math.min(cx, cy) * 0.58;
+
+        vertices.forEach((vertex, index) => {
+          if (!this.positions.has(vertex)) {
+            const angle = (2 * Math.PI * index) / Math.max(vertices.length, 1) - Math.PI / 2;
+            this.positions.set(vertex, {
+              x: cx + radius * Math.cos(angle),
+              y: cy + radius * Math.sin(angle),
+            });
+          }
+        });
+
+        this.updateSelectInputs(vertices);
+        this.renderGraph();
+      }
+
+      /**
+       * Atualiza o indicador visual de status da conexão com o servidor Node.js.
+       */
+      private updateConnectionBadge(): void {
+        const badge = document.getElementById('api-badge')!;
+        const offlineBanner = document.getElementById('offline-banner')!;
+
+        if (this.api.isUsingFallback()) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> Modo Simulado (API Offline)';
+          offlineBanner.classList.remove('hidden');
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-900';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Conectado ao Express';
+          offlineBanner.classList.add('hidden');
+        }
+      }
+
+      /**
+       * Atualiza o painel didático mostrando o método HTTP, URL e Status Code.
+       */
+      private updateHttpLog(method: string, url: string, status: number | string): void {
+        const logLine = document.getElementById('http-log-line')!;
+        const statusCodeEl = document.getElementById('http-status-code')!;
+        logLine.textContent = `${method} ${url}`;
+        statusCodeEl.textContent = String(status);
+      }
+
+      private bindEvents(): void {
+        // Sincronizar manualmente com o servidor
+        document.getElementById('btn-sync')?.addEventListener('click', () => {
+          this.clearHighlight();
+          this.syncWithBackend();
+          this.showStatus('Grafo sincronizado com o servidor.', 'success');
+        });
+
+        // Limpar destaque BFS
+        document.getElementById('btn-clear-path')?.addEventListener('click', () => {
+          this.clearHighlight();
+          this.renderGraph();
+        });
+
+        // 1. Criar Vértice (POST /api/graph/vertices)
+        document.getElementById('form-add-vertex')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const input = document.getElementById('input-add-vertex') as HTMLInputElement;
+          const vertex = input.value.trim();
+          if (!vertex) return;
+
+          try {
+            const updatedGraph = await this.api.createVertex(vertex);
+            input.value = '';
+            this.clearHighlight();
+            this.applyGraphData(updatedGraph);
+            this.showStatus(`Usuário "${vertex}" adicionado via POST /vertices!`, 'success');
+          } catch (err: any) {
+            this.showStatus(err.message, 'error');
+          }
+        });
+
+        // 2. Criar Aresta (POST /api/graph/edges)
+        document.getElementById('form-add-edge')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const from = (document.getElementById('select-edge-from') as HTMLSelectElement).value;
+          const to = (document.getElementById('select-edge-to') as HTMLSelectElement).value;
+
+          try {
+            const updatedGraph = await this.api.createEdge(from, to);
+            this.clearHighlight();
+            this.applyGraphData(updatedGraph);
+            this.showStatus(`Conexão criada entre "${from}" e "${to}"!`, 'success');
+          } catch (err: any) {
+            this.showStatus(err.message, 'error');
+          }
+        });
+
+        // 3. Shortest Path / BFS (GET /api/graph/shortest-path)
+        document.getElementById('form-shortest-path')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const from = (document.getElementById('select-bfs-from') as HTMLSelectElement).value;
+          const to = (document.getElementById('select-bfs-to') as HTMLSelectElement).value;
+
+          const resultBox = document.getElementById('bfs-result')!;
+          const pathText = document.getElementById('bfs-path-text')!;
+          const stepsText = document.getElementById('bfs-steps-text')!;
+
+          try {
+            const result = await this.api.getShortestPath(from, to);
+            this.highlightedPath = result.path;
+            resultBox.classList.remove('hidden');
+            pathText.textContent = result.path.join(' → ');
+            stepsText.textContent = `Graus de separação: ${result.degreesOfSeparation}`;
+            this.showStatus('Menor caminho retornado pela API!', 'success');
+            this.renderGraph();
+          } catch (err: any) {
+            this.highlightedPath = [];
+            resultBox.classList.add('hidden');
+            this.showStatus(err.message, 'error');
+            this.renderGraph();
+          }
+        });
+
+        // 4. Remover Vértice (DELETE /api/graph/vertices/:vertex)
+        document.getElementById('form-remove-vertex')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const vertex = (document.getElementById('select-remove-vertex') as HTMLSelectElement).value;
+          if (!vertex) return;
+
+          try {
+            const updatedGraph = await this.api.deleteVertex(vertex);
+            this.clearHighlight();
+            this.applyGraphData(updatedGraph);
+            this.showStatus(`Usuário "${vertex}" removido via DELETE!`, 'success');
+          } catch (err: any) {
+            this.showStatus(err.message, 'error');
+          }
+        });
+
+        // Arrastar nós com mouse ou touch
+        this.svgElement.addEventListener('pointermove', (e: PointerEvent) => {
+          if (!this.draggedNode) return;
+          const rect = this.svgElement.getBoundingClientRect();
+          const x = Math.max(this.NODE_RADIUS + 4, Math.min(rect.width - this.NODE_RADIUS - 4, e.clientX - rect.left));
+          const y = Math.max(this.NODE_RADIUS + 4, Math.min(rect.height - this.NODE_RADIUS - 4, e.clientY - rect.top));
+          this.positions.set(this.draggedNode, { x, y });
+          this.renderGraph();
+        });
+
+        window.addEventListener('pointerup', () => {
+          this.draggedNode = null;
+        });
+      }
+
+      private clearHighlight(): void {
+        this.highlightedPath = [];
+        document.getElementById('bfs-result')?.classList.add('hidden');
+      }
+
+      private showStatus(message: string, type: 'success' | 'error'): void {
+        this.statusBox.textContent = message;
+        this.statusBox.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-900', 'border-emerald-300', 'bg-red-50', 'text-red-900', 'border-red-300');
+        if (type === 'success') {
+          this.statusBox.classList.add('bg-emerald-50', 'text-emerald-900', 'border-emerald-300');
+        } else {
+          this.statusBox.classList.add('bg-red-50', 'text-red-900', 'border-red-300');
+        }
+      }
+
+      private updateSelectInputs(vertices: string[]): void {
+        const sorted = [...vertices].sort();
+        const selectIds = [
+          'select-edge-from',
+          'select-edge-to',
+          'select-bfs-from',
+          'select-bfs-to',
+          'select-remove-vertex',
+        ];
+
+        selectIds.forEach((id) => {
+          const select = document.getElementById(id) as HTMLSelectElement;
+          const prev = select.value;
+          select.innerHTML = '';
+
+          sorted.forEach((v) => {
+            const opt = document.createElement('option');
+            opt.value = v;
+            opt.textContent = v;
+            select.appendChild(opt);
+          });
+
+          if (sorted.includes(prev)) {
+            select.value = prev;
+          } else if (id.endsWith('-to') && sorted.length > 1) {
+            select.selectedIndex = 1;
+          }
+        });
+      }
+
+      /**
+       * Extrai arestas únicas da Lista de Adjacência recebida do backend.
+       */
+      private extractUniqueEdges(): Edge[] {
+        const edges: Edge[] = [];
+        const visited = new Set<string>();
+
+        Object.entries(this.adjacencyList).forEach(([vertex, neighbors]) => {
+          neighbors.forEach((neighbor) => {
+            const key = [vertex, neighbor].sort().join('::');
+            if (!visited.has(key)) {
+              visited.add(key);
+              edges.push({ from: vertex, to: neighbor });
+            }
+          });
+        });
+
+        return edges;
+      }
+
+      private isEdgeInHighlightedPath(u: string, v: string): boolean {
+        for (let i = 0; i < this.highlightedPath.length - 1; i++) {
+          const a = this.highlightedPath[i];
+          const b = this.highlightedPath[i + 1];
+          if ((a === u && b === v) || (a === v && b === u)) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      /**
+       * Renderiza o grafo no SVG (círculos azul escuro, fundo branco, texto azul escuro, arestas azul escuro).
+       */
+      private renderGraph(): void {
+        const svgNS = 'http://www.w3.org/2000/svg';
+        this.edgesLayer.innerHTML = '';
+        this.nodesLayer.innerHTML = '';
+
+        const vertices = Object.keys(this.adjacencyList);
+        const edges = this.extractUniqueEdges();
+
+        const statsEl = document.getElementById('graph-stats');
+        if (statsEl) {
+          statsEl.textContent = `Vértices: ${vertices.length} | Arestas: ${edges.length}`;
+        }
+
+        // 1. Arestas em azul escuro
+        edges.forEach((edge) => {
+          const p1 = this.positions.get(edge.from);
+          const p2 = this.positions.get(edge.to);
+          if (!p1 || !p2) return;
+
+          const isHighlighted = this.isEdgeInHighlightedPath(edge.from, edge.to);
+          const line = document.createElementNS(svgNS, 'line');
+          line.setAttribute('x1', String(p1.x));
+          line.setAttribute('y1', String(p1.y));
+          line.setAttribute('x2', String(p2.x));
+          line.setAttribute('y2', String(p2.y));
+          line.setAttribute('stroke', isHighlighted ? this.HIGHLIGHT_BLUE : this.DARK_BLUE);
+          line.setAttribute('stroke-width', isHighlighted ? '4.5' : '2.2');
+          line.setAttribute('stroke-linecap', 'round');
+
+          this.edgesLayer.appendChild(line);
+        });
+
+        // 2. Vértices em círculos azul escuro, fundo branco e texto interno azul escuro
+        vertices.forEach((vertex) => {
+          const pos = this.positions.get(vertex);
+          if (!pos) return;
+
+          const isHighlighted = this.highlightedPath.includes(vertex);
+          const group = document.createElementNS(svgNS, 'g');
+          group.setAttribute('class', 'node-group');
+          group.setAttribute('transform', `translate(${pos.x}, ${pos.y})`);
+
+          group.addEventListener('pointerdown', (e: PointerEvent) => {
+            e.stopPropagation();
+            this.draggedNode = vertex;
+          });
+
+          const circle = document.createElementNS(svgNS, 'circle');
+          circle.setAttribute('r', String(this.NODE_RADIUS));
+          circle.setAttribute('fill', '#FFFFFF');
+          circle.setAttribute('stroke', isHighlighted ? this.HIGHLIGHT_BLUE : this.DARK_BLUE);
+          circle.setAttribute('stroke-width', isHighlighted ? '4' : '3');
+
+          const text = document.createElementNS(svgNS, 'text');
+          text.setAttribute('text-anchor', 'middle');
+          text.setAttribute('dominant-baseline', 'central');
+          text.setAttribute('fill', isHighlighted ? this.HIGHLIGHT_BLUE : this.DARK_BLUE);
+          text.setAttribute('font-size', vertex.length > 6 ? '10px' : '12px');
+          text.setAttribute('font-weight', '700');
+          text.textContent = vertex;
+
+          group.appendChild(circle);
+          group.appendChild(text);
+          this.nodesLayer.appendChild(group);
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', () => new GraphFrontendApp());
+    } else {
+      new GraphFrontendApp();
+    }
+  </script>
+
+  <!-- Compilação TypeScript -> JavaScript -->
+  <script>
+    (function () {
+      const tsCode = document.getElementById('ts-source').textContent;
+      const compiled = Babel.transform(tsCode, {
+        filename: 'app.ts',
+        presets: ['typescript']
+      }).code;
+      const scriptEl = document.createElement('script');
+      scriptEl.textContent = compiled;
+      document.body.appendChild(scriptEl);
+    })();
+  </script>
+</body>
+</html>
